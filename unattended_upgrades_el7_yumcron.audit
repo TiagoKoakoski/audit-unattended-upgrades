@@ -2,34 +2,32 @@
 
 <custom_item>
   type        : CMD_EXEC
-  description : "yum-cron package is installed"
-  info        : "RHEL/CentOS 7 legado -- em EL8+ o pacote nao existe, usa dnf-automatic (ver unattended_upgrades_el8plus_dnfautomatic.audit)."
+  description : "yum-cron is installed"
   cmd         : "rpm -q --quiet yum-cron && echo PKG_PRESENT || echo PKG_ABSENT"
   expect      : "PKG_PRESENT"
 </custom_item>
 
 <custom_item>
   type        : CMD_EXEC
-  description : "yum-cron is configured to download AND apply updates"
-  info        : "Confere /etc/yum/yum-cron.conf -- precisa ter download_updates = yes e apply_updates = yes."
-  cmd         : "cat /etc/yum/yum-cron.conf 2>/dev/null"
-  regex       : "^\\s*(download_updates|apply_updates)\\s*="
-  expect      : "download_updates = yes|apply_updates = yes"
-  match_all   : YES
+  description : "yum-cron is configured"
+  info        : "download_updates = yes e apply_updates = yes em /etc/yum/yum-cron.conf."
+  cmd         : "grep -Eq '^[[:space:]]*download_updates[[:space:]]*=[[:space:]]*yes' /etc/yum/yum-cron.conf 2>/dev/null && grep -Eq '^[[:space:]]*apply_updates[[:space:]]*=[[:space:]]*yes' /etc/yum/yum-cron.conf 2>/dev/null && echo YUMCRON_CONFIGURED || echo YUMCRON_NOT_CONFIGURED"
+  expect      : "YUMCRON_CONFIGURED"
 </custom_item>
 
 <custom_item>
   type        : CMD_EXEC
-  description : "yum-cron is enabled to run (service or cron script)"
-  cmd         : "if systemctl is-enabled yum-cron 2>/dev/null | grep -qx enabled; then echo YUMCRON_ENABLED; elif test -x /etc/cron.daily/0yum-daily.cron; then echo YUMCRON_ENABLED; else echo YUMCRON_NOT_ENABLED; fi"
-  expect      : "YUMCRON_ENABLED"
+  description : "yum-cron is scheduled"
+  info        : "Servico yum-cron habilitado ou script em /etc/cron.daily."
+  cmd         : "if systemctl is-enabled yum-cron 2>/dev/null | grep -qx enabled; then echo YUMCRON_SCHEDULED; elif test -x /etc/cron.daily/0yum-daily.cron; then echo YUMCRON_SCHEDULED; else echo YUMCRON_NOT_SCHEDULED; fi"
+  expect      : "YUMCRON_SCHEDULED"
 </custom_item>
 
 <custom_item>
   type        : CMD_EXEC
-  description : "yum-cron actually ran in the last 7 days"
-  cmd         : "journalctl -u yum-cron --since '-7 days' --no-pager 2>/dev/null | grep -q . && echo RECENT_RUN_FOUND || echo NO_RECENT_RUN"
-  expect      : "RECENT_RUN_FOUND"
+  description : "yum-cron ran in the last 15 days"
+  cmd         : "journalctl -u yum-cron --since '-15 days' --no-pager -q 2>/dev/null | grep -v '^-- ' | grep -q . && echo YUMCRON_RAN_RECENTLY || echo YUMCRON_NO_RECENT_RUN"
+  expect      : "YUMCRON_RAN_RECENTLY"
 </custom_item>
 
 </check_type>

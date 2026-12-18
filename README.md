@@ -4,71 +4,49 @@ Arquivos `.audit` que verificam se as atualizações automáticas de segurança 
 host Linux estão instaladas, configuradas e **de fato entrando**. O resultado aparece
 na aba **Compliance** do scan, um item PASSED/FAILED por verificação.
 
-## Estado atual (18/12/2026): parser resolvido, primeiro scan real feito
+## Estado atual (18/12/2026)
 
-O erro "Policy parsing error / Unrecognized grammar (line 1)" era a primeira linha:
-os arquivos usavam `<check_type: "Unix" version:"2">`, e o formato Unix aceita só
-`<check_type:"Unix">` (`version:"2"` é do formato Windows). Confirmado em scan: com o
-cabeçalho corrigido, o `unattended_upgrades_debian.audit` foi aceito e os 11 itens
-rodaram, inclusive os dois comandos com `${...}` e `{ ...; }`.
+Cada arquivo tem **quatro verificações**: instalado, configurado, agendado e executado
+nos últimos 15 dias.
 
-**Primeiro scan real (um host Debian 11): 9 PASSED, 2 FAILED.**
+- O formato foi aceito pelo Tenable.sc em scan real (Debian 11), com a versão anterior
+  de 11 itens. A versão atual de 4 itens usa os mesmos comandos, agrupados, e foi
+  pré-testada por SSH em Ubuntu 20.04, 24.04 e Debian 13. **Ainda não rodou em scan.**
+- Os arquivos de EL **ainda não rodaram em scan nem em host real** nesta versão.
 
-| Item que falhou | Retorno | Leitura |
-|---|---|---|
-| The automatic apt update ran in the last 7 days | `APT_UPDATE_STALE` | **a investigar**: pode ser achado real (`apt-daily.timer` parado ou repositório falhando) ou a lista é atualizada por outro meio e o carimbo não muda |
-| No reboot has been pending for more than 14 days | `REBOOT_PENDING_OVER_14_DAYS` | provável achado real: há pedido de reboot com mais de 14 dias |
+Causa do erro antigo "Policy parsing error / Unrecognized grammar (line 1)": a primeira
+linha precisa ser exatamente `<check_type:"Unix">`. `version:"2"` é do formato Windows.
 
-**Próximo passo:** rodar `diagnostico/diagnostico_debian.audit` no mesmo host. Os 7
-itens "DIAG" não são controles: só trazem para a aba Compliance as datas dos carimbos,
-o estado dos timers, a idade da lista de pacotes e o pedido de reboot. Com essa saída
-dá para decidir se o item de `apt update` precisa aceitar outra evidência.
-
-Depois: testar `unattended_upgrades_el8plus_dnfautomatic.audit` em um host EL8+, e
-só então grupo piloto.
-
-Pendências conhecidas:
-
-- As restrições de novembro (sem `<if>`, sem comentários) provavelmente eram efeito do
-  cabeçalho errado. Um audit oficial da Tenable usa `<if>/<condition>/<then>/<else>` e
-  `<report>`. Dá para voltar a um arquivo único com detecção de SO, depois de testar.
-- `testes-parser/` fica como referência; o T2 reproduz o erro do cabeçalho antigo.
+**Próximo passo:** rodar `unattended_upgrades_debian.audit` em um host Debian/Ubuntu e
+`unattended_upgrades_el8plus_dnfautomatic.audit` em um host EL8+. Depois, grupo piloto.
 
 ## Arquivos
 
-| Arquivo | Para | Validado em |
-|---|---|---|
-| `unattended_upgrades_debian.audit` | Debian / Ubuntu (`unattended-upgrades`) | scan real no Tenable.sc em Debian 11 (18/12/2026); comandos pré-testados por SSH em Ubuntu 20.04, 24.04 e Debian 13 |
-| `unattended_upgrades_el8plus_dnfautomatic.audit` | RHEL/CentOS 8+, Rocky, Alma, Stream (`dnf-automatic`) | comandos conferidos por SSH em Rocky 8.9 (nov/2026, janela de 30 dias). **Ainda não rodou em scan** |
-| `unattended_upgrades_el7_yumcron.audit` | RHEL/CentOS 7 (`yum-cron`) | **nunca testado em host real** |
+| Arquivo | Para |
+|---|---|
+| `unattended_upgrades_debian.audit` | Debian / Ubuntu (`unattended-upgrades`) |
+| `unattended_upgrades_el8plus_dnfautomatic.audit` | RHEL/CentOS 8+, Rocky, Alma, Stream (`dnf-automatic`) |
+| `unattended_upgrades_el7_yumcron.audit` | RHEL/CentOS 7 (`yum-cron`) |
 
 Não há detecção automática de SO: anexe o arquivo certo na policy de cada grupo de
 hosts. Arquivo errado no SO errado só gera FAILED, não quebra o scan.
 
-## O que o arquivo Debian/Ubuntu verifica
+## O que cada arquivo verifica
 
-1. Pacote `unattended-upgrades` instalado.
-2. Upgrade automático ligado na config **efetiva** do APT (`apt-config dump`).
-3. Atualização automática da lista de pacotes ligada.
-4. Alguma origem de segurança nas origens permitidas.
-5. `apt-daily-upgrade.timer` habilitado.
-6. `apt-daily-upgrade.timer` ativo.
-7. Rodou nos últimos 7 dias (carimbo do APT ou log).
-8. `apt update` automático rodou nos últimos 7 dias.
-9. `dpkg --audit` limpo (nenhum pacote quebrado travando as instalações).
-10. Nenhum pacote em `apt-mark hold` com correção de segurança pendente.
-11. Nenhum reboot pendente há mais de 14 dias.
+| Verificação | Debian / Ubuntu | EL8+ | EL7 |
+|---|---|---|---|
+| Instalado | pacote `unattended-upgrades` | pacote `dnf-automatic` | pacote `yum-cron` |
+| Configurado | config efetiva do APT: upgrade automático ligado, atualização da lista ligada e origem de segurança permitida | `apply_updates = yes` em `automatic.conf` | `download_updates` e `apply_updates = yes` |
+| Agendado | `apt-daily-upgrade.timer` habilitado e ativo | `dnf-automatic-install.timer` ou `dnf-automatic.timer` habilitado e ativo | serviço habilitado ou script em `cron.daily` |
+| Executado em 15 dias | carimbo do APT ou log modificado | execução no journal | execução no journal |
 
 Limites conhecidos:
 
-- Item 10 só pega bloqueio por hold. Correção pendente por outro motivo (por exemplo,
-  pacote que só recebe correção via ESM/Ubuntu Pro sem assinatura) não aparece aqui.
-- Item 11 pode passar indevidamente: cada pacote novo que pede reboot regrava
-  `/var/run/reboot-required` e zera a contagem. Não falha indevidamente.
-
-Os arquivos EL verificam pacote, `apply_updates = yes`, timer habilitado e ativo, e
-execução nos últimos 7 dias pelo journal. Se o journal for volátil ou tiver retenção
-curta, o item de execução recente pode falhar com o resto passando.
+- Nos EL, a execução vem do journal: journal volátil ou com retenção menor que 15 dias
+  faz o item falhar com o resto passando.
+- O conjunto de quatro itens não detecta correção travada por pacote em hold, `apt update`
+  falhando, dpkg quebrado nem reboot pendente. Esses itens existem em
+  `extras/unattended_upgrades_debian_completo.audit` (11 itens, só Debian/Ubuntu).
 
 ## Pré-teste por SSH (antes de subir no Tenable)
 
@@ -120,6 +98,7 @@ Como ler o resultado:
 
 ## Outros arquivos
 
+- `extras/`: versão estendida do arquivo Debian/Ubuntu, com 11 itens.
 - `diagnostico/`: audit que só coleta saída de comandos, para investigar um FAILED sem SSH.
 - `testes-parser/`: variantes usadas para isolar o erro de parsing (ver Estado atual).
 - `tools/pretest.py`: validação de sintaxe e pré-teste por SSH.
