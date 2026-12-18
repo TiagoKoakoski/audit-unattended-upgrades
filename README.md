@@ -4,54 +4,42 @@ Arquivos `.audit` que verificam se as atualizações automáticas de segurança 
 host Linux estão instaladas, configuradas e **de fato entrando**. O resultado aparece
 na aba **Compliance** do scan, um item PASSED/FAILED por verificação.
 
-## Estado atual (18/12/2026): bloqueado no parser do Tenable.sc
+## Estado atual (18/12/2026): parser resolvido, primeiro scan real feito
 
-O upload do `.audit` no Tenable.sc retorna **"Policy parsing error / Unrecognized
-grammar (line 1)"** no plugin Unix Compliance Checks. Os comandos em si estão
-validados por SSH (ver tabela abaixo); o que falta é o Tenable aceitar o arquivo.
+O erro "Policy parsing error / Unrecognized grammar (line 1)" era a primeira linha:
+os arquivos usavam `<check_type: "Unix" version:"2">`, e o formato Unix aceita só
+`<check_type:"Unix">` (`version:"2"` é do formato Windows). Confirmado em scan: com o
+cabeçalho corrigido, o `unattended_upgrades_debian.audit` foi aceito e os 11 itens
+rodaram, inclusive os dois comandos com `${...}` e `{ ...; }`.
 
-Não há registro de um `.audit` deste repo ter sido aceito por essa instalação: os
-testes de novembro pararam no mesmo erro.
+**Primeiro scan real (um host Debian 11): 9 PASSED, 2 FAILED.**
 
-**Causa mais provável: a primeira linha.** Os arquivos usavam
-`<check_type: "Unix" version:"2">`. Um audit Unix oficial da Tenable (DISA STIG,
-revisão de 2026) começa só com `<check_type:"Unix">`; `version:"2"` é do formato
-Windows. Os três arquivos de produção já foram corrigidos (18/12). **Falta confirmar
-em scan.**
+| Item que falhou | Retorno | Leitura |
+|---|---|---|
+| The automatic apt update ran in the last 7 days | `APT_UPDATE_STALE` | **a investigar**: pode ser achado real (`apt-daily.timer` parado ou repositório falhando) ou a lista é atualizada por outro meio e o carimbo não muda |
+| No reboot has been pending for more than 14 days | `REBOOT_PENDING_OVER_14_DAYS` | provável achado real: há pedido de reboot com mais de 14 dias |
 
-O mesmo arquivo oficial usa `<if>/<condition>/<then>/<else>`, `<report>` e `\\s` em
-regex. Ou seja, as restrições anotadas em novembro (sem `<if>`, sem comentários)
-provavelmente eram efeito do cabeçalho errado, não limites da engine.
+**Próximo passo:** rodar `diagnostico/diagnostico_debian.audit` no mesmo host. Os 7
+itens "DIAG" não são controles: só trazem para a aba Compliance as datas dos carimbos,
+o estado dos timers, a idade da lista de pacotes e o pedido de reboot. Com essa saída
+dá para decidir se o item de `apt update` precisa aceitar outra evidência.
 
-**Próximo passo:** subir o `unattended_upgrades_debian.audit` corrigido e rodar em um
-host Debian/Ubuntu. Se ainda der erro de parsing, anexar os quatro arquivos de
-`testes-parser/` na mesma policy (aba Compliance → Add → Unix, um por vez) e ver quais
-prefixos aparecem como itens. Remover da policy qualquer `.audit` antigo antes, para
-não confundir o erro dele com o dos testes.
+Depois: testar `unattended_upgrades_el8plus_dnfautomatic.audit` em um host EL8+, e
+só então grupo piloto.
 
-| Arquivo | O que testa |
-|---|---|
-| `t1_minimo_sem_version.audit` | um item, cabeçalho `<check_type:"Unix">` |
-| `t2_minimo_com_version.audit` | um item, cabeçalho atual com `version:"2"` (controle) |
-| `t3_debian_completo.audit` | os 11 itens com o cabeçalho novo |
-| `t4_debian_conservador.audit` | 9 itens, sem os comandos com `${...}` e `{ ...; }` |
+Pendências conhecidas:
 
-| Resultado | Conclusão |
-|---|---|
-| T1 aparece, T2 dá erro | a causa é o cabeçalho: trocar a primeira linha dos três arquivos de produção |
-| T3 aparece com 11 itens | resolvido: revisar os FAILED e seguir para o rollout |
-| T3 dá erro, T4 aparece | o problema está no item 1 (`${Status}`) ou no item 10 (`{ ...; }`): reescrever |
-| nem T1 aparece | o problema não é o conteúdo: revisar como o upload é feito e a versão do plugin 21157 |
-
-Primeira rodada desse teste (18/12): o único resultado visto foi o erro do arquivo
-antigo, que continuava anexado. O resultado de T1 a T4 ainda não foi observado.
+- As restrições de novembro (sem `<if>`, sem comentários) provavelmente eram efeito do
+  cabeçalho errado. Um audit oficial da Tenable usa `<if>/<condition>/<then>/<else>` e
+  `<report>`. Dá para voltar a um arquivo único com detecção de SO, depois de testar.
+- `testes-parser/` fica como referência; o T2 reproduz o erro do cabeçalho antigo.
 
 ## Arquivos
 
 | Arquivo | Para | Validado em |
 |---|---|---|
-| `unattended_upgrades_debian.audit` | Debian / Ubuntu (`unattended-upgrades`) | comandos pré-testados por SSH em Ubuntu 20.04, 24.04 e Debian 13 (18/12/2026). **Ainda não aceito pelo parser do Tenable.sc** |
-| `unattended_upgrades_el8plus_dnfautomatic.audit` | RHEL/CentOS 8+, Rocky, Alma, Stream (`dnf-automatic`) | comandos conferidos por SSH em Rocky 8.9 (nov/2026, janela de 30 dias). **Ainda não aceito pelo parser** |
+| `unattended_upgrades_debian.audit` | Debian / Ubuntu (`unattended-upgrades`) | scan real no Tenable.sc em Debian 11 (18/12/2026); comandos pré-testados por SSH em Ubuntu 20.04, 24.04 e Debian 13 |
+| `unattended_upgrades_el8plus_dnfautomatic.audit` | RHEL/CentOS 8+, Rocky, Alma, Stream (`dnf-automatic`) | comandos conferidos por SSH em Rocky 8.9 (nov/2026, janela de 30 dias). **Ainda não rodou em scan** |
 | `unattended_upgrades_el7_yumcron.audit` | RHEL/CentOS 7 (`yum-cron`) | **nunca testado em host real** |
 
 Não há detecção automática de SO: anexe o arquivo certo na policy de cada grupo de
@@ -132,5 +120,6 @@ Como ler o resultado:
 
 ## Outros arquivos
 
-- `testes-parser/`: variantes para isolar o erro de parsing (ver Estado atual).
+- `diagnostico/`: audit que só coleta saída de comandos, para investigar um FAILED sem SSH.
+- `testes-parser/`: variantes usadas para isolar o erro de parsing (ver Estado atual).
 - `tools/pretest.py`: validação de sintaxe e pré-teste por SSH.

@@ -1,0 +1,59 @@
+<check_type:"Unix">
+
+<custom_item>
+  type        : CMD_EXEC
+  description : "DIAG 1 - system and scan user"
+  info        : "Item de diagnostico: nao e um controle. Serve so para trazer a saida do comando na aba Compliance."
+  cmd         : "head -4 /etc/os-release; id -un; uname -r; uptime -s"
+  expect      : "."
+</custom_item>
+
+<custom_item>
+  type        : CMD_EXEC
+  description : "DIAG 2 - APT periodic stamps"
+  info        : "Item de diagnostico. Datas dos carimbos em /var/lib/apt/periodic."
+  cmd         : "ls -la --time-style=long-iso /var/lib/apt/periodic/ 2>&1"
+  expect      : "."
+</custom_item>
+
+<custom_item>
+  type        : CMD_EXEC
+  description : "DIAG 3 - apt-daily timers"
+  info        : "Item de diagnostico. apt-daily.timer atualiza a lista de pacotes; apt-daily-upgrade.timer instala."
+  cmd         : "systemctl is-enabled apt-daily.timer apt-daily-upgrade.timer 2>&1; systemctl is-active apt-daily.timer apt-daily-upgrade.timer 2>&1; systemctl list-timers apt-daily.timer apt-daily-upgrade.timer --all --no-pager 2>&1"
+  expect      : "."
+</custom_item>
+
+<custom_item>
+  type        : CMD_EXEC
+  description : "DIAG 4 - apt-daily.service last result"
+  info        : "Item de diagnostico. Ultima execucao do servico que roda o apt update periodico."
+  cmd         : "systemctl status apt-daily.service --no-pager -n 15 2>&1"
+  expect      : "."
+</custom_item>
+
+<custom_item>
+  type        : CMD_EXEC
+  description : "DIAG 5 - package lists freshness"
+  info        : "Item de diagnostico. Mostra se a lista de pacotes e atualizada por outro meio (cron, ferramenta de gerencia)."
+  cmd         : "ls -ld --time-style=long-iso /var/lib/apt/lists /var/lib/apt/lists/partial /var/cache/apt/pkgcache.bin 2>&1; ls -lt --time-style=long-iso /var/lib/apt/lists 2>&1 | head -6"
+  expect      : "."
+</custom_item>
+
+<custom_item>
+  type        : CMD_EXEC
+  description : "DIAG 6 - pending reboot"
+  info        : "Item de diagnostico. Data do pedido de reboot e pacotes que o pediram."
+  cmd         : "ls -la --time-style=long-iso /var/run/reboot-required /var/run/reboot-required.pkgs 2>&1; sort -u /var/run/reboot-required.pkgs 2>/dev/null"
+  expect      : "."
+</custom_item>
+
+<custom_item>
+  type        : CMD_EXEC
+  description : "DIAG 7 - unattended-upgrades log tail"
+  info        : "Item de diagnostico. Ultimas linhas do log (pode exigir permissao de leitura)."
+  cmd         : "tail -n 20 /var/log/unattended-upgrades/unattended-upgrades.log 2>&1"
+  expect      : "."
+</custom_item>
+
+</check_type>
