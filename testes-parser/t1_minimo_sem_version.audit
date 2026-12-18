@@ -1,0 +1,10 @@
+<check_type:"Unix">
+
+<custom_item>
+  type        : CMD_EXEC
+  description : "T1 minimal item, header without version"
+  cmd         : "echo hello"
+  expect      : "hello"
+</custom_item>
+
+</check_type>

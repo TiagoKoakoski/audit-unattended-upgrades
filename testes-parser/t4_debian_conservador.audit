@@ -1,0 +1,74 @@
+<check_type:"Unix">
+
+<custom_item>
+  type        : CMD_EXEC
+  description : "T4 Automatic unattended upgrades are enabled in the effective APT config"
+  info        : "Le o valor EFETIVO de APT::Periodic::Unattended-Upgrade com apt-config dump (vale qualquer arquivo de /etc/apt/apt.conf.d, nao so o 20auto-upgrades). Aceita numero de dias maior ou igual a 1, ou always. Zero ou ausente desabilita."
+  cmd         : "apt-config dump APT::Periodic::Unattended-Upgrade 2>/dev/null | grep -Eq 'Unattended-Upgrade .([1-9][0-9]*|always).;' && echo UU_ENABLED || echo UU_DISABLED"
+  expect      : "UU_ENABLED"
+</custom_item>
+
+<custom_item>
+  type        : CMD_EXEC
+  description : "T4 Automatic package list refresh is enabled in the effective APT config"
+  info        : "APT::Periodic::Update-Package-Lists precisa ser maior ou igual a 1. Sem isso o unattended-upgrades roda mas nunca enxerga atualizacao nova."
+  cmd         : "apt-config dump APT::Periodic::Update-Package-Lists 2>/dev/null | grep -Eq 'Update-Package-Lists .([1-9][0-9]*|always).;' && echo LIST_REFRESH_ENABLED || echo LIST_REFRESH_DISABLED"
+  expect      : "LIST_REFRESH_ENABLED"
+</custom_item>
+
+<custom_item>
+  type        : CMD_EXEC
+  description : "T4 A security origin is allowed for unattended upgrades"
+  info        : "Confere se Unattended-Upgrade::Allowed-Origins (Ubuntu) ou Unattended-Upgrade::Origins-Pattern (Debian) contem alguma origem de seguranca. Sem isso o mecanismo roda e nao instala correcao de seguranca nenhuma."
+  cmd         : "apt-config dump 2>/dev/null | grep -E '^Unattended-Upgrade::(Allowed-Origins|Origins-Pattern)::' | grep -qi security && echo SECURITY_ORIGIN_ALLOWED || echo SECURITY_ORIGIN_MISSING"
+  expect      : "SECURITY_ORIGIN_ALLOWED"
+</custom_item>
+
+<custom_item>
+  type        : CMD_EXEC
+  description : "T4 apt-daily-upgrade.timer is enabled"
+  cmd         : "if systemctl is-enabled apt-daily-upgrade.timer 2>/dev/null | grep -qx enabled; then echo TIMER_ENABLED; else echo TIMER_NOT_ENABLED; fi"
+  expect      : "TIMER_ENABLED"
+</custom_item>
+
+<custom_item>
+  type        : CMD_EXEC
+  description : "T4 apt-daily-upgrade.timer is active"
+  info        : "Usa grep -qx active (match exato da linha): inactive contem active como substring, entao um expect ingenuo daria PASSED errado com o timer inativo."
+  cmd         : "if systemctl is-active apt-daily-upgrade.timer 2>/dev/null | grep -qx active; then echo TIMER_ACTIVE; else echo TIMER_NOT_ACTIVE; fi"
+  expect      : "TIMER_ACTIVE"
+</custom_item>
+
+<custom_item>
+  type        : CMD_EXEC
+  description : "T4 unattended-upgrades actually ran in the last 7 days"
+  info        : "Evidencia real de execucao, nao so configuracao: carimbo do APT ou log do unattended-upgrades modificado nos ultimos 7 dias."
+  cmd         : "find /var/lib/apt/periodic/unattended-upgrades-stamp /var/log/unattended-upgrades/unattended-upgrades.log -mtime -7 2>/dev/null | grep -q . && echo UU_RAN_RECENTLY || echo UU_NO_RECENT_RUN"
+  expect      : "UU_RAN_RECENTLY"
+</custom_item>
+
+<custom_item>
+  type        : CMD_EXEC
+  description : "T4 The automatic apt update ran in the last 7 days"
+  info        : "Carimbo da atualizacao periodica da lista de pacotes modificado nos ultimos 7 dias (update-success-stamp no Ubuntu, update-stamp no Debian). Se estiver velho, o repositorio esta falhando ou a atualizacao da lista nao roda, e nenhuma correcao nova entra."
+  cmd         : "find /var/lib/apt/periodic/update-success-stamp /var/lib/apt/periodic/update-stamp -mtime -7 2>/dev/null | grep -q . && echo APT_UPDATE_RECENT || echo APT_UPDATE_STALE"
+  expect      : "APT_UPDATE_RECENT"
+</custom_item>
+
+<custom_item>
+  type        : CMD_EXEC
+  description : "T4 dpkg has no broken or half-installed packages"
+  info        : "dpkg --audit precisa sair vazio. Pacote quebrado ou meio instalado trava toda instalacao automatica seguinte."
+  cmd         : "dpkg --audit 2>/dev/null | grep -q . && echo DPKG_BROKEN || echo DPKG_CLEAN"
+  expect      : "DPKG_CLEAN"
+</custom_item>
+
+<custom_item>
+  type        : CMD_EXEC
+  description : "T4 No reboot has been pending for more than 14 days"
+  info        : "Falha se /var/run/reboot-required existe e nao e modificado ha mais de 14 dias: a correcao (kernel, libc) foi instalada mas nao esta em uso. Limite conhecido: cada novo pacote que pede reboot regrava o arquivo e zera a contagem, entao este item pode passar indevidamente, mas nao falha indevidamente."
+  cmd         : "find /var/run/reboot-required -mtime +14 2>/dev/null | grep -q . && echo REBOOT_PENDING_OVER_14_DAYS || echo NO_STALE_REBOOT_PENDING"
+  expect      : "NO_STALE_REBOOT_PENDING"
+</custom_item>
+
+</check_type>
