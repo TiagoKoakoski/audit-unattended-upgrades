@@ -1,4 +1,4 @@
-<check_type: "Unix" version:"2">
+<check_type:"Unix">
 
 <custom_item>
   type        : CMD_EXEC

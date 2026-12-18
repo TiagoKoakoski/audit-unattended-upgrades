@@ -71,8 +71,9 @@ def parse_items(path):
             current[name] = value
     if current is not None:
         errors.append(f'{path}:{current["_line"]}: <custom_item> sem fechamento')
-    if not lines or not lines[0].startswith('<check_type'):
-        errors.append(f'{path}:1: falta <check_type: "Unix" version:"2"> na primeira linha')
+    if not lines or lines[0].strip() != '<check_type:"Unix">':
+        errors.append(f'{path}:1: a primeira linha precisa ser exatamente <check_type:"Unix"> '
+                      '(version:"2" e do formato Windows)')
     if '</check_type>' not in [l.strip() for l in lines]:
         errors.append(f'{path}: falta </check_type>')
     descriptions = [i.get('description') for i in items]

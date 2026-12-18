@@ -13,13 +13,19 @@ validados por SSH (ver tabela abaixo); o que falta é o Tenable aceitar o arquiv
 Não há registro de um `.audit` deste repo ter sido aceito por essa instalação: os
 testes de novembro pararam no mesmo erro.
 
-**Suspeito principal:** a primeira linha. Os arquivos usam
-`<check_type: "Unix" version:"2">`; `version:"2"` parece ser do formato Windows, e os
-audits Unix da Tenable começam só com `<check_type:"Unix">`. Hipótese ainda não
-confirmada em scan nem na documentação.
+**Causa mais provável: a primeira linha.** Os arquivos usavam
+`<check_type: "Unix" version:"2">`. Um audit Unix oficial da Tenable (DISA STIG,
+revisão de 2026) começa só com `<check_type:"Unix">`; `version:"2"` é do formato
+Windows. Os três arquivos de produção já foram corrigidos (18/12). **Falta confirmar
+em scan.**
 
-**Próximo passo:** anexar os quatro arquivos de `testes-parser/` na mesma policy
-(aba Compliance → Add → Unix, um por vez), rodar em um host Debian/Ubuntu e ver quais
+O mesmo arquivo oficial usa `<if>/<condition>/<then>/<else>`, `<report>` e `\\s` em
+regex. Ou seja, as restrições anotadas em novembro (sem `<if>`, sem comentários)
+provavelmente eram efeito do cabeçalho errado, não limites da engine.
+
+**Próximo passo:** subir o `unattended_upgrades_debian.audit` corrigido e rodar em um
+host Debian/Ubuntu. Se ainda der erro de parsing, anexar os quatro arquivos de
+`testes-parser/` na mesma policy (aba Compliance → Add → Unix, um por vez) e ver quais
 prefixos aparecem como itens. Remover da policy qualquer `.audit` antigo antes, para
 não confundir o erro dele com o dos testes.
 
@@ -95,7 +101,9 @@ parser até hoje (podem ter sido efeito da mesma causa do cabeçalho). O `pretes
 recusa o arquivo se alguma for violada:
 
 - Só lista sequencial de `custom_item` do tipo `CMD_EXEC`.
-- Sem `<if>/<condition>/<then>/<else>`, sem `<group_policy>`, sem comentários `<!-- -->`.
+- Primeira linha exatamente `<check_type:"Unix">`.
+- Sem `<if>/<condition>/<then>/<else>`, sem `<group_policy>`, sem comentários `<!-- -->`
+  (restrição conservadora; ver Estado atual).
 - Sem aspas duplas dentro de valor, nem escapadas (`\"`).
 - Padrão dos itens: o comando decide e imprime um token (`X_ENABLED` / `X_DISABLED`),
   e o `expect` casa o token. Cuidado com substring (`inactive` contém `active`).
