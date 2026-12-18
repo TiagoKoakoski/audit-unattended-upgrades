@@ -1,0 +1,152 @@
+<check_type:"Unix">
+
+<if>
+  <condition type:"AND">
+    <custom_item>
+      type        : CMD_EXEC
+      description : "OS is Debian or Ubuntu"
+      cmd         : "if grep -Eq '^ID=(debian|ubuntu)' /etc/os-release 2>/dev/null || grep -Eq '^ID_LIKE=.*debian' /etc/os-release 2>/dev/null; then echo OS_DEBIAN_FAMILY; elif test -f /etc/redhat-release; then if grep -Eq '^VERSION_ID=.?7' /etc/os-release 2>/dev/null; then echo OS_EL7; else echo OS_EL8PLUS; fi; else echo OS_UNSUPPORTED; fi"
+      expect      : "OS_DEBIAN_FAMILY"
+    </custom_item>
+  </condition>
+
+  <then>
+    <custom_item>
+      type        : CMD_EXEC
+      description : "unattended-upgrades is installed"
+      cmd         : "dpkg-query -W -f='${Status}\n' unattended-upgrades 2>/dev/null"
+      expect      : "install ok installed"
+    </custom_item>
+
+    <custom_item>
+      type        : CMD_EXEC
+      description : "unattended-upgrades is configured"
+      info        : "Config efetiva do APT: upgrade automatico ligado, atualizacao da lista de pacotes ligada e origem de seguranca permitida."
+      cmd         : "apt-config dump APT::Periodic::Unattended-Upgrade 2>/dev/null | grep -Eq 'Unattended-Upgrade .([1-9][0-9]*|always).;' && apt-config dump APT::Periodic::Update-Package-Lists 2>/dev/null | grep -Eq 'Update-Package-Lists .([1-9][0-9]*|always).;' && apt-config dump 2>/dev/null | grep -E '^Unattended-Upgrade::(Allowed-Origins|Origins-Pattern)::' | grep -qi security && echo UU_CONFIGURED || { echo UU_NOT_CONFIGURED; apt-config dump APT::Periodic 2>/dev/null; }"
+      expect      : "UU_CONFIGURED"
+    </custom_item>
+
+    <custom_item>
+      type        : CMD_EXEC
+      description : "unattended-upgrades is scheduled"
+      info        : "apt-daily-upgrade.timer habilitado e ativo."
+      cmd         : "if systemctl is-enabled apt-daily-upgrade.timer 2>/dev/null | grep -qx enabled && systemctl is-active apt-daily-upgrade.timer 2>/dev/null | grep -qx active; then echo UU_SCHEDULED; else echo UU_NOT_SCHEDULED; fi"
+      expect      : "UU_SCHEDULED"
+    </custom_item>
+
+    <custom_item>
+      type        : CMD_EXEC
+      description : "unattended-upgrades ran in the last 15 days"
+      info        : "Carimbo do APT ou log do unattended-upgrades modificado ha menos de 15 dias."
+      cmd         : "find /var/lib/apt/periodic/unattended-upgrades-stamp /var/log/unattended-upgrades/unattended-upgrades.log -mtime -15 2>/dev/null | grep -q . && echo UU_RAN_RECENTLY || echo UU_NO_RECENT_RUN"
+      expect      : "UU_RAN_RECENTLY"
+    </custom_item>
+  </then>
+</if>
+
+<if>
+  <condition type:"AND">
+    <custom_item>
+      type        : CMD_EXEC
+      description : "OS is RHEL family 8 or newer"
+      cmd         : "if grep -Eq '^ID=(debian|ubuntu)' /etc/os-release 2>/dev/null || grep -Eq '^ID_LIKE=.*debian' /etc/os-release 2>/dev/null; then echo OS_DEBIAN_FAMILY; elif test -f /etc/redhat-release; then if grep -Eq '^VERSION_ID=.?7' /etc/os-release 2>/dev/null; then echo OS_EL7; else echo OS_EL8PLUS; fi; else echo OS_UNSUPPORTED; fi"
+      expect      : "OS_EL8PLUS"
+    </custom_item>
+  </condition>
+
+  <then>
+    <custom_item>
+      type        : CMD_EXEC
+      description : "dnf-automatic is installed"
+      cmd         : "rpm -q --quiet dnf-automatic && echo PKG_PRESENT || echo PKG_ABSENT"
+      expect      : "PKG_PRESENT"
+    </custom_item>
+
+    <custom_item>
+      type        : CMD_EXEC
+      description : "dnf-automatic is configured"
+      info        : "apply_updates = yes em /etc/dnf/automatic.conf (instala, nao so baixa ou avisa)."
+      cmd         : "grep -Eq '^[[:space:]]*apply_updates[[:space:]]*=[[:space:]]*(yes|True|true|1)' /etc/dnf/automatic.conf 2>/dev/null && echo DNF_CONFIGURED || echo DNF_NOT_CONFIGURED"
+      expect      : "DNF_CONFIGURED"
+    </custom_item>
+
+    <custom_item>
+      type        : CMD_EXEC
+      description : "dnf-automatic is scheduled"
+      info        : "dnf-automatic-install.timer ou dnf-automatic.timer habilitado e ativo."
+      cmd         : "if systemctl is-enabled dnf-automatic-install.timer 2>/dev/null | grep -qx enabled && systemctl is-active dnf-automatic-install.timer 2>/dev/null | grep -qx active; then echo DNF_SCHEDULED; elif systemctl is-enabled dnf-automatic.timer 2>/dev/null | grep -qx enabled && systemctl is-active dnf-automatic.timer 2>/dev/null | grep -qx active; then echo DNF_SCHEDULED; else echo DNF_NOT_SCHEDULED; fi"
+      expect      : "DNF_SCHEDULED"
+    </custom_item>
+
+    <custom_item>
+      type        : CMD_EXEC
+      description : "dnf-automatic ran in the last 15 days"
+      info        : "Execucao registrada no journal. Journal volatil ou com retencao curta pode fazer este item falhar."
+      cmd         : "journalctl -u dnf-automatic-install.service -u dnf-automatic.service --since '-15 days' --no-pager -q 2>/dev/null | grep -v '^-- ' | grep -q . && echo DNF_RAN_RECENTLY || echo DNF_NO_RECENT_RUN"
+      expect      : "DNF_RAN_RECENTLY"
+    </custom_item>
+  </then>
+</if>
+
+<if>
+  <condition type:"AND">
+    <custom_item>
+      type        : CMD_EXEC
+      description : "OS is RHEL family 7"
+      cmd         : "if grep -Eq '^ID=(debian|ubuntu)' /etc/os-release 2>/dev/null || grep -Eq '^ID_LIKE=.*debian' /etc/os-release 2>/dev/null; then echo OS_DEBIAN_FAMILY; elif test -f /etc/redhat-release; then if grep -Eq '^VERSION_ID=.?7' /etc/os-release 2>/dev/null; then echo OS_EL7; else echo OS_EL8PLUS; fi; else echo OS_UNSUPPORTED; fi"
+      expect      : "OS_EL7"
+    </custom_item>
+  </condition>
+
+  <then>
+    <custom_item>
+      type        : CMD_EXEC
+      description : "yum-cron is installed"
+      cmd         : "rpm -q --quiet yum-cron && echo PKG_PRESENT || echo PKG_ABSENT"
+      expect      : "PKG_PRESENT"
+    </custom_item>
+
+    <custom_item>
+      type        : CMD_EXEC
+      description : "yum-cron is configured"
+      info        : "download_updates = yes e apply_updates = yes em /etc/yum/yum-cron.conf."
+      cmd         : "grep -Eq '^[[:space:]]*download_updates[[:space:]]*=[[:space:]]*yes' /etc/yum/yum-cron.conf 2>/dev/null && grep -Eq '^[[:space:]]*apply_updates[[:space:]]*=[[:space:]]*yes' /etc/yum/yum-cron.conf 2>/dev/null && echo YUMCRON_CONFIGURED || echo YUMCRON_NOT_CONFIGURED"
+      expect      : "YUMCRON_CONFIGURED"
+    </custom_item>
+
+    <custom_item>
+      type        : CMD_EXEC
+      description : "yum-cron is scheduled"
+      info        : "Servico yum-cron habilitado ou script em /etc/cron.daily."
+      cmd         : "if systemctl is-enabled yum-cron 2>/dev/null | grep -qx enabled; then echo YUMCRON_SCHEDULED; elif test -x /etc/cron.daily/0yum-daily.cron; then echo YUMCRON_SCHEDULED; else echo YUMCRON_NOT_SCHEDULED; fi"
+      expect      : "YUMCRON_SCHEDULED"
+    </custom_item>
+
+    <custom_item>
+      type        : CMD_EXEC
+      description : "yum-cron ran in the last 15 days"
+      cmd         : "journalctl -u yum-cron --since '-15 days' --no-pager -q 2>/dev/null | grep -v '^-- ' | grep -q . && echo YUMCRON_RAN_RECENTLY || echo YUMCRON_NO_RECENT_RUN"
+      expect      : "YUMCRON_RAN_RECENTLY"
+    </custom_item>
+  </then>
+</if>
+
+<if>
+  <condition type:"AND">
+    <custom_item>
+      type        : CMD_EXEC
+      description : "OS is not supported by this audit"
+      cmd         : "if grep -Eq '^ID=(debian|ubuntu)' /etc/os-release 2>/dev/null || grep -Eq '^ID_LIKE=.*debian' /etc/os-release 2>/dev/null; then echo OS_DEBIAN_FAMILY; elif test -f /etc/redhat-release; then if grep -Eq '^VERSION_ID=.?7' /etc/os-release 2>/dev/null; then echo OS_EL7; else echo OS_EL8PLUS; fi; else echo OS_UNSUPPORTED; fi"
+      expect      : "OS_UNSUPPORTED"
+    </custom_item>
+  </condition>
+
+  <then>
+    <report type:"WARNING">
+      description : "Automatic security updates check does not apply to this OS"
+      info        : "SO nao reconhecido como Debian/Ubuntu nem familia RHEL. Nenhuma verificacao foi feita."
+    </report>
+  </then>
+</if>
+
+</check_type>

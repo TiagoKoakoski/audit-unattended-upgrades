@@ -9,27 +9,37 @@ na aba **Compliance** do scan, um item PASSED/FAILED por verificação.
 Cada arquivo tem **quatro verificações**: instalado, configurado, agendado e executado
 nos últimos 15 dias.
 
-- O formato foi aceito pelo Tenable.sc em scan real (Debian 11), com a versão anterior
-  de 11 itens. A versão atual de 4 itens usa os mesmos comandos, agrupados, e foi
+- O formato sem `<if>` foi aceito pelo Tenable.sc em scan real (Debian 11), com a versão
+  anterior de 11 itens. A versão atual de 4 itens usa os mesmos comandos, agrupados, e foi
   pré-testada por SSH em Ubuntu 20.04, 24.04 e Debian 13. **Ainda não rodou em scan.**
 - Os arquivos de EL **ainda não rodaram em scan nem em host real** nesta versão.
 
 Causa do erro antigo "Policy parsing error / Unrecognized grammar (line 1)": a primeira
 linha precisa ser exatamente `<check_type:"Unix">`. `version:"2"` é do formato Windows.
 
-**Próximo passo:** rodar `unattended_upgrades_debian.audit` em um host Debian/Ubuntu e
-`unattended_upgrades_el8plus_dnfautomatic.audit` em um host EL8+. Depois, grupo piloto.
+**Próximo passo:** rodar `unattended_upgrades_linux.audit` (arquivo único) em um host
+Debian/Ubuntu e em um host EL8+. É o primeiro arquivo deste repo com `<if>`: se der
+"Policy parsing error", usar os arquivos por SO, que não têm `<if>`. Depois, grupo piloto.
 
 ## Arquivos
 
 | Arquivo | Para |
 |---|---|
-| `unattended_upgrades_debian.audit` | Debian / Ubuntu (`unattended-upgrades`) |
-| `unattended_upgrades_el8plus_dnfautomatic.audit` | RHEL/CentOS 8+, Rocky, Alma, Stream (`dnf-automatic`) |
-| `unattended_upgrades_el7_yumcron.audit` | RHEL/CentOS 7 (`yum-cron`) |
+| `unattended_upgrades_linux.audit` | **qualquer Linux**: detecta o SO e roda só o bloco certo. É o arquivo para anexar na policy |
+| `unattended_upgrades_debian.audit` | só Debian / Ubuntu (`unattended-upgrades`), sem detecção |
+| `unattended_upgrades_el8plus_dnfautomatic.audit` | só RHEL/CentOS 8+, Rocky, Alma, Stream (`dnf-automatic`), sem detecção |
+| `unattended_upgrades_el7_yumcron.audit` | só RHEL/CentOS 7 (`yum-cron`), sem detecção |
 
-Não há detecção automática de SO: anexe o arquivo certo na policy de cada grupo de
-hosts. Arquivo errado no SO errado só gera FAILED, não quebra o scan.
+O arquivo único é gerado a partir dos três por SO: os itens são idênticos. Detecção:
+
+- `ID` ou `ID_LIKE` de `/etc/os-release` indicando Debian → bloco Debian/Ubuntu.
+- `/etc/redhat-release` presente → bloco EL7 se `VERSION_ID` começa com 7, senão EL8+.
+- Qualquer outro caso → um único WARNING "does not apply to this OS", sem FAILED.
+
+A detecção é silenciosa: os itens de condição não aparecem no resultado. Cada host
+mostra 4 itens ou 1 WARNING.
+
+Os arquivos por SO não detectam nada: anexados no SO errado, geram 4 FAILED.
 
 ## O que cada arquivo verifica
 
@@ -54,6 +64,7 @@ Limites conhecidos:
 tools/pretest.py unattended_upgrades_debian.audit                  # só sintaxe
 tools/pretest.py unattended_upgrades_debian.audit usuario@host ... # sintaxe + execução
 tools/pretest.py -v ...                                            # mostra a saída de todos os itens
+tools/pretest.py unattended_upgrades_linux.audit local             # roda na própria máquina
 ```
 
 O script lê os `cmd`/`regex`/`expect` do próprio `.audit`, roda cada comando no host
@@ -68,8 +79,9 @@ recusa o arquivo se alguma for violada:
 
 - Só lista sequencial de `custom_item` do tipo `CMD_EXEC`.
 - Primeira linha exatamente `<check_type:"Unix">`.
-- Sem `<if>/<condition>/<then>/<else>`, sem `<group_policy>`, sem comentários `<!-- -->`
-  (restrição conservadora; ver Estado atual).
+- `<if>/<condition>/<then>/<else>` e `<report>` são aceitos pelo script; no Tenable.sc
+  ainda falta confirmar em scan.
+- Sem `<group_policy>` e sem comentários `<!-- -->`.
 - Sem aspas duplas dentro de valor, nem escapadas (`\"`).
 - Padrão dos itens: o comando decide e imprime um token (`X_ENABLED` / `X_DISABLED`),
   e o `expect` casa o token. Cuidado com substring (`inactive` contém `active`).
